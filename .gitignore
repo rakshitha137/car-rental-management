@@ -1,5 +1,7 @@
 node_modules/
 .env
+.env.*
+!.env.example
 .vercel/
+work/
 npm-debug.log*
-/work/
