@@ -28,6 +28,7 @@ function renderAccount(){
   document.querySelector('#auth-open').hidden=signedIn;
   document.querySelector('#account-panel').hidden=!signedIn;
   document.querySelector('#account-name').textContent=signedIn?`${currentUser.name}${currentUser.role==='admin'?' · Admin':''}`:'';
+  document.querySelector('#bookings-open').textContent=currentUser?.role==='admin'?'Manage bookings':'My bookings';
   document.querySelector('#add-car-open').hidden=currentUser?.role!=='admin';
 }
 async function loadAccount(){
@@ -56,6 +57,39 @@ document.querySelector('#auth-form').addEventListener('submit',async event=>{
   catch(err){error.textContent=err.message||'Could not sign in. Please try again.';}
 });
 document.querySelector('#sign-out').addEventListener('click',async()=>{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});currentUser=null;renderAccount();showToast('You’re signed out.');});
+function formatBookingDate(value){const date=new Date(value);return Number.isNaN(date.getTime())?'—':new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}).format(date);}
+function renderBookings(bookings){
+  const list=document.querySelector('#bookings-list');
+  if(!bookings.length){list.innerHTML='<div class="booking-empty">No bookings yet.</div>';return;}
+  list.innerHTML=bookings.map(booking=>{
+    const cancelled=booking.status==='cancelled';
+    const carName=booking.car?.name||'Car details unavailable';
+    const reference=String(booking._id||'').slice(-6).toUpperCase();
+    return `<article class="booking-card"><div class="booking-card-head"><div><span class="booking-reference">BOOKING ${esc(reference)}</span><h3>${esc(carName)}</h3></div><span class="booking-status ${cancelled?'cancelled':'confirmed'}">${esc(booking.status)}</span></div><div class="booking-details"><p><b>Customer</b><span>${esc(booking.customerName)}</span></p><p><b>Email</b><span>${esc(booking.email)}</span></p><p><b>Pick-up</b><span>${esc(formatBookingDate(booking.pickupDate))}</span></p><p><b>Return</b><span>${esc(formatBookingDate(booking.returnDate))}</span></p><p><b>Total</b><span>$${esc(booking.totalPrice)}</span></p></div>${cancelled?'':'<button class="booking-cancel" data-cancel-booking="'+esc(booking._id)+'">Cancel booking</button>'}</article>`;
+  }).join('');
+}
+async function loadBookings(){
+  const list=document.querySelector('#bookings-list'), error=document.querySelector('#bookings-error');
+  error.textContent='';list.innerHTML='<p class="muted">Loading bookings…</p>';
+  try{const response=await fetch('/api/bookings',{credentials:'same-origin'});const body=await response.json();if(!response.ok)throw new Error(body.error);renderBookings(body.data||[]);}
+  catch(err){list.innerHTML='';error.textContent=err.message||'Could not load bookings.';}
+}
+document.querySelector('#bookings-open').addEventListener('click',async()=>{
+  const isAdmin=currentUser?.role==='admin';
+  document.querySelector('#bookings-title').textContent=isAdmin?'All bookings.':'My bookings.';
+  document.querySelector('#bookings-subtitle').textContent=isAdmin?'Review customer, vehicle, dates, status, and total for every booking.':'Review your reservations and cancel a confirmed booking.';
+  document.querySelector('#bookings-dialog').showModal();
+  await loadBookings();
+});
+document.querySelector('#bookings-list').addEventListener('click',async event=>{
+  const button=event.target.closest('[data-cancel-booking]');if(!button)return;
+  button.disabled=true;
+  try{
+    const response=await fetch(`/api/bookings/${encodeURIComponent(button.dataset.cancelBooking)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({status:'cancelled'})});
+    const body=await response.json();if(!response.ok)throw new Error(body.error);
+    await loadBookings();showToast('Booking cancelled.');
+  }catch(err){button.disabled=false;document.querySelector('#bookings-error').textContent=err.message||'Could not cancel this booking.';}
+});
 document.querySelector('#add-car-open').addEventListener('click',()=>{document.querySelector('#car-error').textContent='';document.querySelector('#car-dialog').showModal();});
 document.querySelector('#car-form').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget,error=document.querySelector('#car-error'),data=Object.fromEntries(new FormData(form));

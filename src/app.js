@@ -201,12 +201,23 @@ router.delete('/cars/:id', requireAuth, requireAdmin, async (req, res, next) => 
   catch (error) { next(error); }
 });
 
-router.get('/bookings', requireAuth, requireAdmin, async (_req, res, next) => {
-  try { await connectDb(); const bookings = await Booking.find().populate('car').sort({ createdAt: -1 }); res.json({ data: bookings, count: bookings.length }); }
+router.get('/bookings', requireAuth, async (req, res, next) => {
+  try {
+    await connectDb();
+    const filter = req.user.role === 'admin' ? {} : { user: req.user._id };
+    const bookings = await Booking.find(filter).populate('car').sort({ createdAt: -1 });
+    res.json({ data: bookings, count: bookings.length });
+  }
   catch (error) { next(error); }
 });
-router.get('/bookings/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try { await connectDb(); const booking = await Booking.findById(req.params.id).populate('car'); if (!booking) return res.status(404).json({ error: 'Booking not found' }); res.json({ data: booking }); }
+router.get('/bookings/:id', requireAuth, async (req, res, next) => {
+  try {
+    await connectDb();
+    const booking = await Booking.findById(req.params.id).populate('car');
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (req.user.role !== 'admin' && String(booking.user) !== String(req.user._id)) return res.status(403).json({ error: 'You can only view your own bookings.' });
+    res.json({ data: booking });
+  }
   catch (error) { next(error); }
 });
 router.post('/bookings', requireAuth, async (req, res, next) => {
@@ -224,8 +235,18 @@ router.post('/bookings', requireAuth, async (req, res, next) => {
     res.status(201).json({ data: await booking.populate('car') });
   } catch (error) { next(error); }
 });
-router.patch('/bookings/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try { await connectDb(); const allowed = {}; if (req.body.status) allowed.status = req.body.status; const booking = await Booking.findByIdAndUpdate(req.params.id, allowed, { new: true, runValidators: true }).populate('car'); if (!booking) return res.status(404).json({ error: 'Booking not found' }); res.json({ data: booking }); }
+router.patch('/bookings/:id', requireAuth, async (req, res, next) => {
+  try {
+    await connectDb();
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    const isAdmin = req.user.role === 'admin';
+    if (!isAdmin && String(booking.user) !== String(req.user._id)) return res.status(403).json({ error: 'You can only cancel your own bookings.' });
+    if (!isAdmin && req.body.status !== 'cancelled') return res.status(403).json({ error: 'Customers can only cancel their bookings.' });
+    if (req.body.status) booking.status = req.body.status;
+    await booking.save();
+    res.json({ data: await booking.populate('car') });
+  }
   catch (error) { next(error); }
 });
 router.delete('/bookings/:id', requireAuth, requireAdmin, async (req, res, next) => {
