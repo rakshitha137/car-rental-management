@@ -124,7 +124,12 @@ const seedCars = [
   { name: 'Audi A5 Sportback', make: 'Audi', category: 'Premium Sedan', pricePerDay: 145, seats: 5, transmission: 'Automatic', fuel: 'Gasoline', image: 'https://images.unsplash.com/photo-1606664515524-ed2f786a0bd6?auto=format&fit=crop&w=1200&q=85', description: 'Sculpted lines and a composed ride for spontaneous weekends away.', featured: false }
 ];
 
-router.get('/health', async (_req, res) => res.json({ status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' }));
+router.get('/health', async (_req, res, next) => {
+  try {
+    await connectDb();
+    res.json({ status: 'ok', database: 'connected' });
+  } catch (error) { next(error); }
+});
 router.post('/auth/register', async (req, res, next) => {
   try {
     await connectDb();
