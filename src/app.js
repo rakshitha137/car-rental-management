@@ -179,6 +179,19 @@ router.post('/cars', requireAuth, requireAdmin, async (req, res, next) => {
   try { await connectDb(); const car = await Car.create(req.body); res.status(201).json({ data: car }); }
   catch (error) { next(error); }
 });
+router.put('/cars/:id', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    await connectDb();
+    const { name, make, category, pricePerDay, seats, transmission, fuel, image, description, featured } = req.body || {};
+    const car = await Car.findOneAndReplace(
+      { _id: req.params.id },
+      { name, make, category, pricePerDay, seats, transmission, fuel, image, description, featured: Boolean(featured) },
+      { new: true, runValidators: true }
+    );
+    if (!car) return res.status(404).json({ error: 'Car not found' });
+    res.json({ data: car });
+  } catch (error) { next(error); }
+});
 router.patch('/cars/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try { await connectDb(); const car = await Car.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true }); if (!car) return res.status(404).json({ error: 'Car not found' }); res.json({ data: car }); }
   catch (error) { next(error); }
