@@ -1,5 +1,6 @@
 const grid = document.querySelector('#car-grid');
 let cars = [], currentFilter = 'All cars';
+let currentUser = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const dateInput = (element, offset) => { const d = new Date(); d.setDate(d.getDate() + offset); element.min = d.toISOString().slice(0,10); element.value = element.min; };
 dateInput(document.querySelector('#pickup'), 1); dateInput(document.querySelector('#return'), 4);
@@ -16,8 +17,51 @@ function renderCars(){
 }
 document.querySelectorAll('.filter-tabs button').forEach(button=>button.addEventListener('click',()=>{document.querySelector('.filter-tabs .active').classList.remove('active');button.classList.add('active');currentFilter=button.dataset.filter;renderCars();}));
 document.querySelector('#sort').addEventListener('change',renderCars);
-grid.addEventListener('click',e=>{const button=e.target.closest('.book');if(!button)return;const car=cars.find(c=>c._id===button.dataset.car);if(!car)return;document.querySelector('#car-id').value=car._id;document.querySelector('#booking-car-name').textContent=car.name;document.querySelector('#booking-car-detail').textContent=`${car.category} · $${car.pricePerDay} per day · ${car.seats} seats`;const form=document.querySelector('#booking-form');form.elements.pickupDate.value=document.querySelector('#pickup').value;form.elements.returnDate.value=document.querySelector('#return').value;form.elements.pickupDate.min=document.querySelector('#pickup').min;form.elements.returnDate.min=form.elements.pickupDate.value;document.querySelector('#booking-error').textContent='';document.querySelector('#booking-dialog').showModal();});
+grid.addEventListener('click',e=>{const button=e.target.closest('.book');if(!button)return;const car=cars.find(c=>c._id===button.dataset.car);if(!car)return;document.querySelector('#car-id').value=car._id;document.querySelector('#booking-car-name').textContent=car.name;document.querySelector('#booking-car-detail').textContent=`${car.category} · $${car.pricePerDay} per day · ${car.seats} seats`;const form=document.querySelector('#booking-form');form.elements.pickupDate.value=document.querySelector('#pickup').value;form.elements.returnDate.value=document.querySelector('#return').value;form.elements.pickupDate.min=document.querySelector('#pickup').min;form.elements.returnDate.min=form.elements.pickupDate.value;if(currentUser){form.elements.customerName.value=currentUser.name;form.elements.email.value=currentUser.email;}document.querySelector('#booking-error').textContent='';document.querySelector('#booking-dialog').showModal();});
 document.querySelector('#search-form').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#fleet').scrollIntoView({behavior:'smooth'});});
 document.querySelector('#booking-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget, error=document.querySelector('#booking-error'), data=Object.fromEntries(new FormData(form));data.carId=document.querySelector('#car-id').value;try{const res=await fetch('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const body=await res.json();if(!res.ok)throw new Error(body.error);document.querySelector('#booking-dialog').close();form.reset();const toast=document.querySelector('#toast');toast.textContent=`You're all set! Booking ${body.data._id.slice(-6).toUpperCase()} is confirmed.`;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),5000);}catch(err){error.textContent=err.message||'Booking could not be completed.';}});
 document.querySelector('.menu-toggle').addEventListener('click',()=>document.querySelector('#fleet').scrollIntoView({behavior:'smooth'}));
+
+function showToast(message){const toast=document.querySelector('#toast');toast.textContent=message;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),4500);}
+function renderAccount(){
+  const signedIn=Boolean(currentUser);
+  document.querySelector('#auth-open').hidden=signedIn;
+  document.querySelector('#account-panel').hidden=!signedIn;
+  document.querySelector('#account-name').textContent=signedIn?`${currentUser.name}${currentUser.role==='admin'?' · Admin':''}`:'';
+  document.querySelector('#add-car-open').hidden=currentUser?.role!=='admin';
+}
+async function loadAccount(){
+  try{const res=await fetch('/api/auth/me');if(res.ok){const body=await res.json();currentUser=body.data;}}catch{}
+  renderAccount();
+}
+function setAuthMode(mode){
+  const registering=mode==='register';
+  document.querySelectorAll('[data-auth-mode]').forEach(button=>button.classList.toggle('active',button.dataset.authMode===mode));
+  document.querySelector('#auth-name-field').hidden=!registering;
+  const form=document.querySelector('#auth-form');
+  form.elements.name.required=registering;
+  form.elements.password.autocomplete=registering?'new-password':'current-password';
+  document.querySelector('#auth-title').textContent=registering?'Make yourself at home.':'Welcome back.';
+  document.querySelector('#auth-subtitle').textContent=registering?'Create an account and keep your next trip close.':'Sign in to your Roam account.';
+  document.querySelector('#auth-submit').innerHTML=`${registering?'Create account':'Log in'} <span>↗</span>`;
+  document.querySelector('#auth-error').textContent='';
+  form.dataset.mode=mode;
+}
+document.querySelector('#auth-open').addEventListener('click',()=>{setAuthMode('login');document.querySelector('#auth-dialog').showModal();});
+document.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>setAuthMode(button.dataset.authMode)));
+document.querySelector('#auth-form').addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget,mode=form.dataset.mode,error=document.querySelector('#auth-error');
+  const data=Object.fromEntries(new FormData(form));
+  try{const response=await fetch(`/api/auth/${mode==='register'?'register':'login'}`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(data)});const body=await response.json();if(!response.ok)throw new Error(body.error);currentUser=body.data;renderAccount();document.querySelector('#auth-dialog').close();form.reset();showToast(`Welcome${mode==='register'?' to Roam':''}, ${currentUser.name.split(' ')[0]}.`);}
+  catch(err){error.textContent=err.message||'Could not sign in. Please try again.';}
+});
+document.querySelector('#sign-out').addEventListener('click',async()=>{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});currentUser=null;renderAccount();showToast('You’re signed out.');});
+document.querySelector('#add-car-open').addEventListener('click',()=>{document.querySelector('#car-error').textContent='';document.querySelector('#car-dialog').showModal();});
+document.querySelector('#car-form').addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget,error=document.querySelector('#car-error'),data=Object.fromEntries(new FormData(form));
+  data.pricePerDay=Number(data.pricePerDay);data.seats=Number(data.seats);data.featured=form.elements.featured.checked;
+  try{const response=await fetch('/api/cars',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(data)});const body=await response.json();if(!response.ok)throw new Error(body.error);document.querySelector('#car-dialog').close();form.reset();await loadCars();showToast(`${body.data.name} was added to the fleet.`);}
+  catch(err){error.textContent=err.message||'Could not add this car. Please try again.';}
+});
+loadAccount();
 loadCars();
