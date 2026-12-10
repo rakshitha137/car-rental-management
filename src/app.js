@@ -27,6 +27,7 @@ const carSchema = new mongoose.Schema({
 }, { timestamps: true });
 const bookingSchema = new mongoose.Schema({
   car: { type: mongoose.Schema.Types.ObjectId, ref: 'Car', required: true }, customerName: { type: String, required: true, trim: true },
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   email: { type: String, required: true, trim: true, lowercase: true }, pickupDate: { type: Date, required: true }, returnDate: { type: Date, required: true },
   totalPrice: { type: Number, required: true, min: 0 }, status: { type: String, enum: ['confirmed', 'cancelled'], default: 'confirmed' }
 }, { timestamps: true });
@@ -190,17 +191,18 @@ router.get('/bookings/:id', requireAuth, requireAdmin, async (req, res, next) =>
   try { await connectDb(); const booking = await Booking.findById(req.params.id).populate('car'); if (!booking) return res.status(404).json({ error: 'Booking not found' }); res.json({ data: booking }); }
   catch (error) { next(error); }
 });
-router.post('/bookings', async (req, res, next) => {
+router.post('/bookings', requireAuth, async (req, res, next) => {
   try {
     await connectDb();
-    const { carId, customerName, email, pickupDate, returnDate } = req.body;
+    const { carId, pickupDate, returnDate } = req.body || {};
+    const { name: customerName, email } = req.user;
     const start = new Date(pickupDate), end = new Date(returnDate);
     if (!mongoose.isValidObjectId(carId) || !customerName?.trim() || !/^\S+@\S+\.\S+$/.test(email || '') || Number.isNaN(+start) || Number.isNaN(+end) || end <= start || start < new Date(new Date().setHours(0,0,0,0))) return res.status(400).json({ error: 'Provide a valid car, name, email, and future pickup and return dates.' });
     const overlap = await Booking.exists({ car: carId, status: 'confirmed', pickupDate: { $lt: end }, returnDate: { $gt: start } });
     if (overlap) return res.status(409).json({ error: 'This car is already booked for those dates.' });
     const car = await Car.findById(carId); if (!car) return res.status(404).json({ error: 'Car not found' });
     const days = Math.ceil((end - start) / 86400000);
-    const booking = await Booking.create({ car: carId, customerName, email, pickupDate: start, returnDate: end, totalPrice: days * car.pricePerDay });
+    const booking = await Booking.create({ car: carId, user: req.user._id, customerName, email, pickupDate: start, returnDate: end, totalPrice: days * car.pricePerDay });
     res.status(201).json({ data: await booking.populate('car') });
   } catch (error) { next(error); }
 });

@@ -14,7 +14,7 @@ A responsive rental landing page with a MongoDB and Express REST API. The first 
 ## HTTP API
 
 All responses are JSON. Health check: `GET /api/health`.
-`POST /api/auth/register` creates a customer account, `POST /api/auth/login` signs in, `POST /api/auth/logout` signs out, and `GET /api/auth/me` returns the signed-in account. Sessions use an HTTP-only cookie. Inventory writes and booking management routes require an admin session; customer registration cannot create admin accounts.
+`POST /api/auth/register` creates a customer account, `POST /api/auth/login` signs in, `POST /api/auth/logout` signs out, and `GET /api/auth/me` returns the signed-in account. Sessions use an HTTP-only cookie. Customers must sign in to create a booking. Inventory writes and booking management routes require an admin session; customer registration cannot create admin accounts.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -29,7 +29,7 @@ All responses are JSON. Health check: `GET /api/health`.
 | GET | `/api/auth/me` | Get the current account |
 | GET | `/api/bookings` | List bookings |
 | GET | `/api/bookings/:id` | Get one booking |
-| POST | `/api/bookings` | Book dates: `{ "carId": "…", "customerName": "Alex Morgan", "email": "alex@example.com", "pickupDate": "2030-06-10", "returnDate": "2030-06-13" }` |
+| POST | `/api/bookings` | Signed-in customer books dates: `{ "carId": "…", "pickupDate": "2030-06-10", "returnDate": "2030-06-13" }` |
 | PATCH | `/api/bookings/:id` | Set booking status, for example `{ "status": "cancelled" }` |
 | DELETE | `/api/bookings/:id` | Delete a booking |
 
