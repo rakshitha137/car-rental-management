@@ -1,0 +1,15 @@
+{
+  "name": "roam-car-rentals",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A polished car rental site with a MongoDB booking API.",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5"
+  }
+}
